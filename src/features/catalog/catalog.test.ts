@@ -6,7 +6,7 @@ import { searchAssets } from "./catalog";
 /** A brapi client that answers every search with the given tickers, and records the queries. */
 function stubBrapi(results: BrapiTicker[], { hasToken = true } = {}) {
   const queries: string[] = [];
-  const client: BrapiClient = {
+  const client: Pick<BrapiClient, "hasToken" | "searchTickers"> = {
     hasToken,
     async searchTickers(query) {
       queries.push(query);

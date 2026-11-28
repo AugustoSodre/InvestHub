@@ -1,0 +1,72 @@
+{
+  "chart": {
+    "result": [
+      {
+        "meta": {
+          "currency": "BRL",
+          "symbol": "PETR4.SA",
+          "exchangeName": "SAO",
+          "fullExchangeName": "São Paulo",
+          "instrumentType": "EQUITY",
+          "firstTradeDate": 946904400,
+          "regularMarketTime": 1795550820,
+          "hasPrePostMarketData": false,
+          "gmtoffset": -10800,
+          "timezone": "BRT",
+          "exchangeTimezoneName": "America/Sao_Paulo",
+          "regularMarketPrice": 38.0,
+          "fiftyTwoWeekHigh": 42.43,
+          "fiftyTwoWeekLow": 29.84,
+          "regularMarketDayHigh": 38.21,
+          "regularMarketDayLow": 37.5,
+          "regularMarketVolume": 31254800,
+          "longName": "Petróleo Brasileiro S.A. - Petrobras",
+          "shortName": "PETROBRAS   PN  N2",
+          "chartPreviousClose": 36.67,
+          "priceHint": 2,
+          "currentTradingPeriod": {
+            "pre": {
+              "timezone": "BRT",
+              "start": 1795604400,
+              "end": 1795611600,
+              "gmtoffset": -10800
+            },
+            "regular": {
+              "timezone": "BRT",
+              "start": 1795611600,
+              "end": 1795636800,
+              "gmtoffset": -10800
+            },
+            "post": {
+              "timezone": "BRT",
+              "start": 1795636800,
+              "end": 1795642200,
+              "gmtoffset": -10800
+            }
+          },
+          "dataGranularity": "1d",
+          "range": "",
+          "validRanges": ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"]
+        },
+        "timestamp": [1795006800, 1795093200, 1795438800, 1795525200],
+        "indicators": {
+          "quote": [
+            {
+              "open": [36.70000076293945, 36.91999816894531, 37.29999923706055, 37.599998474121094],
+              "high": [37.0, 37.45000076293945, 37.70000076293945, 38.209999084472656],
+              "low": [36.5, 36.83000183105469, 37.13999938964844, 37.5],
+              "close": [36.88999938964844, 37.290000915527344, 37.58000183105469, 38.0],
+              "volume": [28412300, 30120500, 26871900, 31254800]
+            }
+          ],
+          "adjclose": [
+            {
+              "adjclose": [36.88999938964844, 37.290000915527344, 37.58000183105469, 38.0]
+            }
+          ]
+        }
+      }
+    ],
+    "error": null
+  }
+}

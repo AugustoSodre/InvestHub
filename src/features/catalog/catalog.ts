@@ -55,7 +55,7 @@ export type AddAssetResult =
  * same asset as PETR4.
  */
 export async function searchAssets(
-  brapi: BrapiClient,
+  brapi: Pick<BrapiClient, "hasToken" | "searchTickers">,
   input: unknown,
 ): Promise<SearchAssetsResult> {
   const parsed = parseSearchInput(input);
