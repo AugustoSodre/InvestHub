@@ -1,0 +1,24 @@
+[
+  {
+    "category": "company",
+    "datetime": 1795888800,
+    "headline": "Vanguard S&P 500 ETF (VOO) draws record inflows in November",
+    "id": 137451201,
+    "image": "https://static.finnhub.io/img/voo.jpg",
+    "related": "VOO",
+    "source": "Yahoo",
+    "summary": "Investors poured money into the Vanguard S&P 500 ETF this month as large-cap stocks hit new highs.",
+    "url": "https://finnhub.io/api/news?id=8c1d2f0e9b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d"
+  },
+  {
+    "category": "company",
+    "datetime": 1795802400,
+    "headline": "Low-cost index funds keep gaining share from active managers",
+    "id": 137449876,
+    "image": "",
+    "related": "VOO",
+    "source": "MarketWatch",
+    "summary": "",
+    "url": "https://finnhub.io/api/news?id=1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b"
+  }
+]

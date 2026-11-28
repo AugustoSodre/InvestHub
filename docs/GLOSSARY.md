@@ -54,6 +54,8 @@ Domain terms as used in this codebase. Brazilian market terms keep their Portugu
 
 **Ledger event**: an immutable record of something that happened to a position: buy, sell, dividend, JCP, split, bonus shares, fee. Has date, quantity, price, currency and account. Positions are derived from ledger events.
 
+**News item**: a story about one or more held assets, collected every 2 hours from Google News, InfoMoney, Money Times, Valor and Finnhub. Stored once (same canonical URL or near-identical headline) and tagged to every asset it mentions. Only the headline, a snippet of at most 300 characters, the source and the link are kept.
+
 **Pending event**: a ledger event suggested by the worker (e.g. a detected dividend or split) that is not part of the ledger until the user confirms it.
 
 **Position**: the derived holding of one asset in one account (or consolidated): quantity, average price, realized and unrealized P&L, income received. Never stored as the source of truth. A position sold down to quantity 0 is **closed** (encerrada): it keeps its realized P&L, and a later buy starts a fresh average price.

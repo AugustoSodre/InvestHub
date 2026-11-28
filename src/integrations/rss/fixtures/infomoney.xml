@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	>
+
+<channel>
+	<title>InfoMoney</title>
+	<atom:link href="https://www.infomoney.com.br/feed/" rel="self" type="application/rss+xml" />
+	<link>https://www.infomoney.com.br/</link>
+	<description>Notícias, ações e muito mais sobre investimentos. Informação que vale dinheiro.</description>
+	<lastBuildDate>Sat, 28 Nov 2026 23:38:07 +0000</lastBuildDate>
+	<language>pt-BR</language>
+	<item>
+		<title>Bolsonaro segue em melhora clínica e passou a dieta cremosa, diz boletim médico</title>
+		<link>https://www.infomoney.com.br/politica/bolsonaro-segue-em-melhora-clinica-e-passou-a-dieta-cremosa-diz-boletim-medico/</link>
+		<dc:creator><![CDATA[Agência O Globo]]></dc:creator>
+		<pubDate>Sat, 28 Nov 2026 23:37:57 +0000</pubDate>
+		<category><![CDATA[Política]]></category>
+		<guid isPermaLink="false">https://www.infomoney.com.br/?p=3599073</guid>
+		<description><![CDATA[<p><img width="300" height="200" src="https://www.infomoney.com.br/wp-content/uploads/2025/09/bolsonaro.jpg?fit=300%2C200&amp;quality=70&amp;strip=all" class="attachment-medium size-medium wp-post-image" alt="" decoding="async" /></p><p>Ex-presidente segue internado em Brasília, segundo boletim divulgado neste sábado [&#8230;]</p>]]></description>
+		<content:encoded><![CDATA[<p>Full article text that must never be stored.</p>]]></content:encoded>
+	</item>
+	<item>
+		<title>Por que Petrobras caiu mais de 2% e pressionou o Ibovespa nesta sexta?</title>
+		<link>https://www.infomoney.com.br/mercados/por-que-petrobras-caiu-mais-de-2-e-pressionou-o-ibovespa-nesta-sexta/?utm_source=rss&amp;utm_medium=feed</link>
+		<dc:creator><![CDATA[Redação InfoMoney]]></dc:creator>
+		<pubDate>Fri, 27 Nov 2026 21:40:00 +0000</pubDate>
+		<category><![CDATA[Mercados]]></category>
+		<guid isPermaLink="false">https://www.infomoney.com.br/?p=3598811</guid>
+		<description><![CDATA[<p><img width="300" height="200" src="https://www.infomoney.com.br/wp-content/uploads/2026/11/petrobras.jpg" alt="" /></p><p>As ações da Petrobras (PETR4) recuaram com a queda do petróleo no exterior e pesaram sobre o índice &#8211; entenda o movimento [&#8230;]</p>]]></description>
+		<content:encoded><![CDATA[<p>Full article text that must never be stored.</p>]]></content:encoded>
+	</item>
+	<item>
+		<title>Ibovespa fecha em queda com Petrobras (PETR4) e Vale (VALE3) no vermelho</title>
+		<link>https://www.infomoney.com.br/mercados/ibovespa-fecha-em-queda-com-petrobras-e-vale-no-vermelho/</link>
+		<dc:creator><![CDATA[Redação InfoMoney]]></dc:creator>
+		<pubDate>Fri, 27 Nov 2026 18:15:00 +0000</pubDate>
+		<category><![CDATA[Mercados]]></category>
+		<guid isPermaLink="false">https://www.infomoney.com.br/?p=3598702</guid>
+		<description><![CDATA[<p>As duas maiores empresas do índice caíram juntas com as commodities. O minério de ferro recuou em Dalian e o Brent fechou abaixo de US$ 60 o barril, levando o Ibovespa à terceira sessão seguida de perdas. Analistas ouvidos pelo InfoMoney veem espaço para mais volatilidade até a decisão do Copom, enquanto investidores estrangeiros seguem retirando recursos da bolsa brasileira neste fim de mês, segundo dados da B3 divulgados nesta sexta-feira com atraso de dois pregões.</p>]]></description>
+	</item>
+</channel>
+</rss>
