@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Decimal } from "@/shared/decimal";
-import {
-  combinePositions,
-  computePosition,
-  OversoldError,
-  type PositionEvent,
-} from "./positions";
+import { combinePositions, computePosition, OversoldError, type PositionEvent } from "./positions";
 
 const event =
   (type: "BUY" | "SELL") =>
