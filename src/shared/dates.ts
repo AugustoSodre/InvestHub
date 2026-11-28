@@ -13,3 +13,16 @@ export function todayIn(timeZone: string, now: Date = new Date()): string {
     parts.find((p) => p.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
+
+/**
+ * The last Monday-to-Friday before a YYYY-MM-DD calendar day. Ignores holidays:
+ * the B3 business-day calendar comes with the fixed-income slice (S10).
+ */
+export function previousWeekday(date: string): string {
+  // Noon UTC keeps the arithmetic clear of any time-zone edge.
+  const day = new Date(`${date}T12:00:00Z`);
+  do {
+    day.setUTCDate(day.getUTCDate() - 1);
+  } while (day.getUTCDay() === 0 || day.getUTCDay() === 6);
+  return day.toISOString().slice(0, 10);
+}
