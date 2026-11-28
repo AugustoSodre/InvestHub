@@ -6,7 +6,7 @@ import { SEEDED_USER_ID } from "@/shared/current-user";
 import { toDecimal } from "@/shared/decimal";
 import { accounts, assets, ledgerEvents, users } from "@/shared/db/schema";
 import { testDb } from "../../../test/db";
-import { listPositions, recordBuy, type AssetPosition } from "./ledger";
+import { listPositions, recordBuy, recordSell, type AssetPosition } from "./ledger";
 
 const db = testDb();
 const userId = SEEDED_USER_ID;
@@ -57,6 +57,21 @@ function buyInput(
   };
 }
 
+/** A valid sell form: 50 @ 40.00 with 3.00 fees on Mar 2, with overrides. */
+function sellInput(
+  accountRow: Account,
+  assetRow: Asset,
+  fields: Partial<Record<string, string>> = {},
+) {
+  return buyInput(accountRow, assetRow, {
+    date: "2026-03-02",
+    quantity: "50",
+    unitPrice: "40.00",
+    fees: "3.00",
+    ...fields,
+  });
+}
+
 /** Decimals as plain strings, so a failure shows the exact digits. */
 function plain(position: AssetPosition) {
   return {
@@ -65,6 +80,10 @@ function plain(position: AssetPosition) {
     totalCost: position.totalCost.toFixed(),
     averagePrice: position.averagePrice?.toFixed() ?? null,
   };
+}
+
+function withPnl(position: AssetPosition) {
+  return { ...plain(position), realizedPnl: position.realizedPnl.toFixed() };
 }
 
 async function storedEvents() {
@@ -418,9 +437,303 @@ describe("recordBuy", () => {
   });
 });
 
+describe("recordSell", () => {
+  /** S03's state: 100 @ 30.00 + 5.00 (Jan 10) and 50 @ 36.00 + 4.90 (Feb 3), averaging 32.066. */
+  async function s03(accountRow: Account, assetRow: Asset) {
+    await buy(buyInput(accountRow, assetRow));
+    await buy(
+      buyInput(accountRow, assetRow, {
+        date: "2026-02-03",
+        quantity: "50",
+        unitPrice: "36.00",
+        fees: "4.90",
+      }),
+    );
+  }
+
+  async function buy(input: ReturnType<typeof buyInput>) {
+    const result = await recordBuy(db, userId, input, options);
+    if (!result.ok) throw new Error(`Buy rejected: ${JSON.stringify(result.fieldErrors)}`);
+  }
+
+  it("realizes 50 × 40.00 − 3.00 − 50 × 32.066 = R$ 393.70 and keeps the average price", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await s03(xp, petr4);
+
+    const result = await recordSell(db, userId, sellInput(xp, petr4), options);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.realizedPnl.toFixed()).toBe("393.7");
+    expect(result.event).toMatchObject({
+      userId,
+      accountId: xp.id,
+      assetId: petr4.id,
+      type: "SELL",
+      status: "CONFIRMED",
+      date: "2026-03-02",
+      currency: "BRL",
+    });
+    expect(toDecimal(result.event.quantity).toFixed()).toBe("50");
+    expect(toDecimal(result.event.unitPrice).toFixed()).toBe("40");
+    expect(toDecimal(result.event.fees).toFixed()).toBe("3");
+
+    const { consolidated, closed } = await listPositions(db, userId);
+    expect(consolidated.map(withPnl)).toEqual([
+      {
+        asset: "PETR4@B3",
+        quantity: "100",
+        totalCost: "3206.6",
+        averagePrice: "32.066",
+        realizedPnl: "393.7",
+      },
+    ]);
+    expect(closed).toEqual([]);
+  });
+
+  it('rejects selling 101 when 100 are held ("quantidade maior que a posição")', async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(xp, petr4));
+
+    const result = await recordSell(db, userId, sellInput(xp, petr4, { quantity: "101" }), options);
+
+    expect(result).toEqual({ ok: false, fieldErrors: { quantity: "exceedsPosition" } });
+    expect(await storedEvents()).toHaveLength(1);
+  });
+
+  it("accepts selling exactly what is held", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(xp, petr4));
+
+    const result = await recordSell(db, userId, sellInput(xp, petr4, { quantity: "100" }), options);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects a sale dated before the first buy (no short selling)", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(xp, petr4));
+
+    const result = await recordSell(
+      db,
+      userId,
+      sellInput(xp, petr4, { date: "2026-01-09", quantity: "1" }),
+      options,
+    );
+
+    expect(result).toEqual({ ok: false, fieldErrors: { date: "noPosition" } });
+    expect(await storedEvents()).toHaveLength(1);
+  });
+
+  it("accepts a sale on the same day as the buy", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(xp, petr4));
+
+    const result = await recordSell(
+      db,
+      userId,
+      sellInput(xp, petr4, { date: "2026-01-10", quantity: "10" }),
+      options,
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("checks the quantity held at the sale's date, not today's", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await s03(xp, petr4);
+
+    // 150 held today, but only the first 100 were held on Jan 20.
+    const result = await recordSell(
+      db,
+      userId,
+      sellInput(xp, petr4, { date: "2026-01-20", quantity: "120" }),
+      options,
+    );
+
+    expect(result).toEqual({ ok: false, fieldErrors: { quantity: "exceedsPosition" } });
+  });
+
+  it("rejects a back-dated sale that would leave a later sale without units", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(xp, petr4));
+    await recordSell(
+      db,
+      userId,
+      sellInput(xp, petr4, { date: "2026-03-02", quantity: "80" }),
+      options,
+    );
+
+    // 100 were held on Feb 1, but the Mar 2 sale of 80 would then oversell.
+    const result = await recordSell(
+      db,
+      userId,
+      sellInput(xp, petr4, { date: "2026-02-01", quantity: "30" }),
+      options,
+    );
+
+    expect(result).toEqual({ ok: false, fieldErrors: { quantity: "breaksLaterSell" } });
+    expect(await storedEvents()).toHaveLength(2);
+  });
+
+  it("closes the position on a full sell: quantity 0 under closed with its realized P&L", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await s03(xp, petr4);
+
+    await recordSell(db, userId, sellInput(xp, petr4, { quantity: "150" }), options);
+
+    const { consolidated, byAccount, closed } = await listPositions(db, userId);
+    expect(consolidated).toEqual([]);
+    expect(byAccount).toEqual([]);
+    expect(closed.map(withPnl)).toEqual([
+      {
+        asset: "PETR4@B3",
+        quantity: "0",
+        totalCost: "0",
+        averagePrice: null,
+        // 150 × 40.00 − 3.00 − 4809.90
+        realizedPnl: "1187.1",
+      },
+    ]);
+  });
+
+  it("starts a fresh average price with a buy after a full sell", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await s03(xp, petr4);
+    await recordSell(db, userId, sellInput(xp, petr4, { quantity: "150" }), options);
+
+    await buy(
+      buyInput(xp, petr4, { date: "2026-04-01", quantity: "10", unitPrice: "20.00", fees: "1.00" }),
+    );
+
+    const { consolidated, closed } = await listPositions(db, userId);
+    expect(consolidated.map(withPnl)).toEqual([
+      {
+        asset: "PETR4@B3",
+        quantity: "10",
+        totalCost: "201",
+        averagePrice: "20.1",
+        realizedPnl: "1187.1",
+      },
+    ]);
+    expect(closed).toEqual([]);
+  });
+
+  it("sells from one account only: XP's quantity changes, Rico's does not", async () => {
+    const xp = await account("XP");
+    const rico = await account("Rico");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(xp, petr4));
+    await buy(buyInput(rico, petr4, { quantity: "50", unitPrice: "36.00", fees: "4.90" }));
+
+    const result = await recordSell(db, userId, sellInput(xp, petr4, { quantity: "40" }), options);
+
+    expect(result.ok).toBe(true);
+    const { consolidated, byAccount } = await listPositions(db, userId);
+    expect(
+      byAccount.map((group) => ({
+        account: group.account.name,
+        quantities: group.positions.map((p) => p.quantity.toFixed()),
+      })),
+    ).toEqual([
+      { account: "Rico", quantities: ["50"] },
+      { account: "XP", quantities: ["60"] },
+    ]);
+    expect(consolidated[0]?.quantity.toFixed()).toBe("110");
+  });
+
+  it("does not count another account's units: selling from an account with none is rejected", async () => {
+    const xp = await account("XP");
+    const rico = await account("Rico");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(rico, petr4));
+
+    const result = await recordSell(db, userId, sellInput(xp, petr4, { quantity: "1" }), options);
+
+    expect(result).toEqual({ ok: false, fieldErrors: { date: "noPosition" } });
+  });
+
+  it("keeps a closed account position's realized P&L in the asset's consolidated row", async () => {
+    const xp = await account("XP");
+    const rico = await account("Rico");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(xp, petr4, { quantity: "10", unitPrice: "50", fees: "0" }));
+    await buy(buyInput(rico, petr4, { quantity: "10", unitPrice: "50", fees: "0" }));
+
+    await recordSell(
+      db,
+      userId,
+      sellInput(xp, petr4, { quantity: "10", unitPrice: "60", fees: "0" }),
+      options,
+    );
+
+    const { consolidated, byAccount, closed } = await listPositions(db, userId);
+    expect(consolidated.map(withPnl)).toEqual([
+      {
+        asset: "PETR4@B3",
+        quantity: "10",
+        totalCost: "500",
+        averagePrice: "50",
+        realizedPnl: "100",
+      },
+    ]);
+    expect(byAccount.map((group) => group.account.name)).toEqual(["Rico"]);
+    expect(closed).toEqual([]);
+  });
+
+  it("validates like a buy and saves nothing", async () => {
+    const xp = await account("XP");
+    const petr4 = await asset("PETR4");
+    await buy(buyInput(xp, petr4));
+
+    const result = await recordSell(
+      db,
+      userId,
+      sellInput(xp, petr4, { date: "2026-07-01", quantity: "0", unitPrice: "-1", fees: "x" }),
+      options,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      fieldErrors: {
+        date: "future",
+        quantity: "notPositive",
+        unitPrice: "notPositive",
+        fees: "invalid",
+      },
+    });
+    expect(await storedEvents()).toHaveLength(1);
+  });
+
+  it("rejects another user's account", async () => {
+    await db.insert(users).values({ id: OTHER_USER_ID });
+    const theirs = await account("Theirs", OTHER_USER_ID);
+    const petr4 = await asset("PETR4");
+    await recordBuy(db, OTHER_USER_ID, buyInput(theirs, petr4), options);
+
+    const result = await recordSell(db, userId, sellInput(theirs, petr4), options);
+
+    expect(result).toEqual({ ok: false, fieldErrors: { accountId: "notFound" } });
+    expect(await storedEvents()).toHaveLength(1);
+  });
+});
+
 describe("listPositions", () => {
   it("is empty when nothing was recorded", async () => {
-    expect(await listPositions(db, userId)).toEqual({ consolidated: [], byAccount: [] });
+    expect(await listPositions(db, userId)).toEqual({
+      consolidated: [],
+      byAccount: [],
+      closed: [],
+    });
   });
 
   it("sums the same asset across accounts in the consolidated view and keeps accounts apart", async () => {
@@ -509,7 +822,11 @@ describe("listPositions", () => {
     const petr4 = await asset("PETR4");
     await recordBuy(db, OTHER_USER_ID, buyInput(theirs, petr4), options);
 
-    expect(await listPositions(db, userId)).toEqual({ consolidated: [], byAccount: [] });
+    expect(await listPositions(db, userId)).toEqual({
+      consolidated: [],
+      byAccount: [],
+      closed: [],
+    });
     expect((await listPositions(db, OTHER_USER_ID)).consolidated).toHaveLength(1);
   });
 });
