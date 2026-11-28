@@ -1,8 +1,15 @@
 // Entry point for `pnpm worker`: a plain Node process next to the Next.js app.
+import { createDb } from "@/shared/db/client";
 import { serverEnv } from "@/shared/env";
+import { appJobs } from "./jobs";
 import { startWorker } from "./worker";
 
-const worker = await startWorker({ connectionString: serverEnv().databaseUrl });
+const env = serverEnv();
+const database = createDb(env.databaseUrl);
+const worker = await startWorker({
+  connectionString: env.databaseUrl,
+  jobs: appJobs({ db: database.db, brapiToken: env.brapiToken, log: console.log }),
+});
 console.log("Worker started. Press Ctrl+C to stop.");
 
 let stopping = false;
@@ -12,6 +19,7 @@ async function shutdown(signal: NodeJS.Signals) {
   console.log(`${signal} received, stopping worker...`);
   try {
     await worker.stop();
+    await database.close();
     console.log("Worker stopped.");
     process.exit(0);
   } catch (error) {

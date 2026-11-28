@@ -1,5 +1,5 @@
 import { PgBoss } from "pg-boss";
-import { jobs as defaultJobs, registerJobs, type JobDefinition } from "./jobs";
+import { noopJob, registerJobs, type JobDefinition } from "./jobs";
 
 export type Worker = {
   boss: PgBoss;
@@ -17,7 +17,7 @@ type WorkerOptions = {
 export async function startWorker({
   connectionString,
   log = console.log,
-  jobs = defaultJobs,
+  jobs = [noopJob],
 }: WorkerOptions): Promise<Worker> {
   const boss = new PgBoss(connectionString);
   boss.on("error", (error) => console.error("[worker] pg-boss error", error));

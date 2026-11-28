@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
-import { testDatabaseUrl } from "../../test/db";
-import { NOOP_JOB } from "./jobs";
+import { testDatabaseUrl, testDb } from "../../test/db";
+import { appJobs, NOOP_JOB, SNAPSHOT_PRICES_JOB } from "./jobs";
 import { SCHEDULE_TIME_ZONE, schedule } from "./schedule";
 import { startWorker, type Worker } from "./worker";
 
@@ -60,6 +60,44 @@ describe("worker", () => {
     expect(created?.cron).toBe("0 7 * * *");
 
     await worker.boss.unschedule(NOOP_JOB);
+  });
+
+  it("registers the daily price snapshot for weekdays at 19:00 in Brasília, after the B3 close", async () => {
+    const logs: string[] = [];
+    worker = await startWorker({
+      connectionString: testDatabaseUrl(),
+      log: (line) => logs.push(line),
+      jobs: appJobs({ db: testDb(), brapiToken: undefined, log: () => {} }),
+    });
+
+    const [created] = await worker.boss.getSchedules(SNAPSHOT_PRICES_JOB);
+    expect(created?.cron).toBe("0 19 * * 1-5");
+    expect(created?.timezone).toBe("America/Sao_Paulo");
+    expect(logs).toContain(`Jobs registered: ${NOOP_JOB}, ${SNAPSHOT_PRICES_JOB}`);
+
+    await worker.boss.unschedule(SNAPSHOT_PRICES_JOB);
+  });
+
+  it("runs the price snapshot job to completion and logs what it did", async () => {
+    const jobLogs: string[] = [];
+    worker = await startWorker({
+      connectionString: testDatabaseUrl(),
+      log: () => {},
+      jobs: appJobs({ db: testDb(), brapiToken: undefined, log: (line) => jobLogs.push(line) }),
+    });
+
+    const id = await worker.boss.send(SNAPSHOT_PRICES_JOB, {});
+
+    let state: string | undefined;
+    for (let attempt = 0; attempt < 100 && state !== "completed"; attempt++) {
+      state = (await worker.boss.getJobById(SNAPSHOT_PRICES_JOB, id!))?.state;
+      if (state !== "completed") await sleep(100);
+    }
+    expect(state).toBe("completed");
+    // Nothing is held in this database, so no provider is called.
+    expect(jobLogs).toContain("[prices] Snapshot done: 0 priced, 0 failed, 0 backfilled.");
+
+    await worker.boss.unschedule(SNAPSHOT_PRICES_JOB);
   });
 });
 
