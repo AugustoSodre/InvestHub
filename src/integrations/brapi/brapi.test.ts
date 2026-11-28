@@ -4,11 +4,16 @@ import { server } from "../../../test/msw/server";
 import { createBrapiClient, requiresToken } from "./brapi";
 import {
   BRAPI_LIST_URL,
+  BRAPI_QUOTE_URL,
   brapiListFromFixtures,
   brapiListInvalidToken,
   brapiListMissingToken,
   brapiListRateLimited,
   brapiListServerError,
+  brapiQuoteBody,
+  brapiQuoteFromFixtures,
+  brapiQuoteRateLimited,
+  brapiQuoteServerError,
 } from "./fixtures/handlers";
 
 describe("brapi searchTickers", () => {
@@ -155,6 +160,89 @@ describe("brapi searchTickers", () => {
     ]);
     // A failed request does not block the ones queued behind it.
     expect(results.map((r) => r.ok)).toEqual([false, true, true]);
+  });
+});
+
+describe("brapi quote", () => {
+  it("parses the latest price, its currency and its market time", async () => {
+    server.use(brapiQuoteFromFixtures);
+
+    const result = await createBrapiClient({}).quote("PETR4");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.quote.ticker).toBe("PETR4");
+    expect(result.quote.price.toFixed()).toBe("38");
+    expect(result.quote.currency).toBe("BRL");
+    expect(result.quote.marketTime.toISOString()).toBe("2026-11-24T20:07:00.000Z");
+  });
+
+  it("keeps the provider's decimals exact", async () => {
+    server.use(
+      http.get(BRAPI_QUOTE_URL, () => HttpResponse.json(brapiQuoteBody("PETR4", 37.29))),
+    );
+
+    const result = await createBrapiClient({}).quote("PETR4");
+
+    expect(result.ok && result.quote.price.toFixed()).toBe("37.29");
+  });
+
+  it("sends the token as a Bearer header and the ticker in the path", async () => {
+    let request: Request | undefined;
+    server.use(
+      http.get(BRAPI_QUOTE_URL, ({ request: r }) => {
+        request = r;
+        return HttpResponse.json(brapiQuoteBody("HGLG11", 160.5));
+      }),
+    );
+
+    await createBrapiClient({ token: "secret" }).quote("HGLG11");
+
+    expect(new URL(request!.url).pathname).toBe("/api/quote/HGLG11");
+    expect(request!.headers.get("authorization")).toBe("Bearer secret");
+    expect(request!.url).not.toContain("secret");
+  });
+
+  it("reports HTTP 429 as rateLimited", async () => {
+    server.use(brapiQuoteRateLimited);
+
+    expect(await createBrapiClient({}).quote("PETR4")).toEqual({
+      ok: false,
+      error: "rateLimited",
+    });
+  });
+
+  it("reports a 5xx as unavailable", async () => {
+    server.use(brapiQuoteServerError);
+
+    expect(await createBrapiClient({}).quote("PETR4")).toEqual({
+      ok: false,
+      error: "unavailable",
+    });
+  });
+
+  it("reports an unknown ticker as notFound", async () => {
+    server.use(brapiQuoteFromFixtures);
+
+    expect(await createBrapiClient({}).quote("XXXX4")).toEqual({ ok: false, error: "notFound" });
+  });
+
+  it("reports a body without a price as unavailable", async () => {
+    server.use(http.get(BRAPI_QUOTE_URL, () => HttpResponse.json({ results: [] })));
+
+    expect(await createBrapiClient({}).quote("PETR4")).toEqual({
+      ok: false,
+      error: "unavailable",
+    });
+  });
+
+  it("reports a network error as unavailable", async () => {
+    server.use(http.get(BRAPI_QUOTE_URL, () => HttpResponse.error()));
+
+    expect(await createBrapiClient({}).quote("PETR4")).toEqual({
+      ok: false,
+      error: "unavailable",
+    });
   });
 });
 

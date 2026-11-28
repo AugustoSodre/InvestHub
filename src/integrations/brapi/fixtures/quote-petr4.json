@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "currency": "BRL",
+      "shortName": "PETROBRAS   PN  N2",
+      "longName": "Petróleo Brasileiro S.A. - Petrobras",
+      "regularMarketChange": 0.42,
+      "regularMarketChangePercent": 1.117,
+      "regularMarketTime": "2026-11-24T20:07:00.000Z",
+      "regularMarketPrice": 38,
+      "regularMarketDayHigh": 38.21,
+      "regularMarketDayLow": 37.5,
+      "regularMarketVolume": 31254800,
+      "regularMarketPreviousClose": 37.58,
+      "regularMarketOpen": 37.6,
+      "symbol": "PETR4"
+    }
+  ],
+  "requestedAt": "2026-11-24T22:00:03.512Z",
+  "took": "0ms"
+}

@@ -21,14 +21,61 @@
 // RATE_LIMITED_BODY below is synthesized, not recorded: brapi documents HTTP 429
 // with a Retry-After header but gives no example body, and we do not hammer the
 // API to provoke one. The adapter only reads the status code.
+//
+// quote-petr4.json and quote-not-found.json (GET /api/quote/<ticker>) are
+// synthesized from brapi's documented response shape, not recorded: the agent
+// that wrote S05 had no network access. The price (38.00) is the S05
+// acceptance-criteria value. Re-record with one curl call when convenient; the
+// adapter reads only `symbol`, `currency`, `regularMarketPrice` and
+// `regularMarketTime`.
 import { http, HttpResponse } from "msw";
 import { BRAPI_BASE_URL } from "../brapi";
 import hglg11 from "./list-hglg11.json";
 import invalidToken from "./invalid-token.json";
 import missingToken from "./missing-token.json";
 import petr4 from "./list-petr4.json";
+import quoteNotFound from "./quote-not-found.json";
+import quotePetr4 from "./quote-petr4.json";
 
 export const BRAPI_LIST_URL = `${BRAPI_BASE_URL}/api/quote/list`;
+
+/** One ticker's quote. Also matches /api/quote/list, so register one or the other. */
+export const BRAPI_QUOTE_URL = `${BRAPI_BASE_URL}/api/quote/:ticker`;
+
+/** The recorded PETR4 quote with its symbol, price and time replaced. */
+export function brapiQuoteBody(
+  ticker: string,
+  price: number,
+  time = quotePetr4.results[0]!.regularMarketTime,
+) {
+  return {
+    ...quotePetr4,
+    results: [
+      {
+        ...quotePetr4.results[0]!,
+        symbol: ticker,
+        regularMarketPrice: price,
+        regularMarketTime: time,
+      },
+    ],
+  };
+}
+
+/** PETR4 at R$ 38.00 on 2026-11-24; any other ticker is not found. */
+export const brapiQuoteFromFixtures = http.get(BRAPI_QUOTE_URL, ({ params }) =>
+  params.ticker === "PETR4"
+    ? HttpResponse.json(quotePetr4)
+    : HttpResponse.json(quoteNotFound, { status: 404 }),
+);
+
+export const brapiQuoteRateLimited = http.get(BRAPI_QUOTE_URL, () =>
+  HttpResponse.json(RATE_LIMITED_BODY, { status: 429, headers: { "Retry-After": "60" } }),
+);
+
+export const brapiQuoteServerError = http.get(
+  BRAPI_QUOTE_URL,
+  () => new HttpResponse("Bad Gateway", { status: 502 }),
+);
 
 /** Synthesized (see the note above). */
 export const RATE_LIMITED_BODY = {

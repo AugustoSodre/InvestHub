@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Decimal, toChartNumber, toDbNumeric, toDecimal } from "./decimal";
+import { Decimal, fromJsonNumber, toChartNumber, toDbNumeric, toDecimal } from "./decimal";
 
 describe("decimal helpers", () => {
   it("adds without floating-point error", () => {
@@ -60,5 +60,17 @@ describe("decimal helpers", () => {
   it("converts a Decimal to a number for chart props only", () => {
     expect(toChartNumber(new Decimal("1234.56"))).toBe(1234.56);
     expect(toChartNumber(toDecimal("-0.5"))).toBe(-0.5);
+  });
+
+  it("recovers the decimal a provider wrote from the JSON number it was parsed into", () => {
+    expect(fromJsonNumber(JSON.parse("38.29")).toFixed()).toBe("38.29");
+    expect(fromJsonNumber(JSON.parse("0.1")).toFixed()).toBe("0.1");
+    expect(fromJsonNumber(JSON.parse("32.066")).toFixed()).toBe("32.066");
+    expect(fromJsonNumber(JSON.parse("1e21")).toFixed()).toBe("1000000000000000000000");
+  });
+
+  it("refuses non-finite numbers", () => {
+    expect(() => fromJsonNumber(Number.NaN)).toThrow();
+    expect(() => fromJsonNumber(Number.POSITIVE_INFINITY)).toThrow();
   });
 });

@@ -32,6 +32,16 @@ export function toDecimal(raw: string): Decimal {
   return value;
 }
 
+/**
+ * Wraps a number that a provider's JSON body was parsed into. A JSON number
+ * becomes the closest double, and `String()` prints the shortest text that
+ * round-trips to it, which is the provider's own decimal for anything up to 15
+ * significant digits ("38.29" stays 38.29). Use only at the provider boundary.
+ */
+export function fromJsonNumber(value: number): Decimal {
+  return toDecimal(String(value));
+}
+
 /** Formats a Decimal for a Postgres `numeric` column: plain digits, never exponent notation. */
 export function toDbNumeric(value: Decimal): string {
   return value.toFixed();

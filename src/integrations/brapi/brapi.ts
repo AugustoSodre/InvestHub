@@ -1,6 +1,7 @@
 // brapi.dev adapter (ADR 0004). Server-side only: the token comes in as an
 // argument from the caller, which reads it with serverEnv().
 import { z } from "zod";
+import { fromJsonNumber, type Decimal } from "@/shared/decimal";
 
 export const BRAPI_BASE_URL = "https://brapi.dev";
 
@@ -28,11 +29,26 @@ export type BrapiError = "tokenMissing" | "tokenInvalid" | "rateLimited" | "unav
 export type BrapiSearchResult =
   { ok: true; results: BrapiTicker[] } | { ok: false; error: BrapiError };
 
+/** A ticker's latest price. During the session it is ~30 min delayed; after the close it is the close. */
+export type BrapiQuote = {
+  ticker: string;
+  price: Decimal;
+  /** As brapi reports it, e.g. "BRL". */
+  currency: string;
+  /** When the price was traded. */
+  marketTime: Date;
+};
+
+export type BrapiQuoteResult =
+  { ok: true; quote: BrapiQuote } | { ok: false; error: BrapiError | "notFound" };
+
 export interface BrapiClient {
   /** Whether a token was configured. */
   readonly hasToken: boolean;
   /** Searches B3 tickers by text. Never throws: failures come back as error codes. */
   searchTickers(query: string): Promise<BrapiSearchResult>;
+  /** One ticker's latest price (brapi takes one ticker per call). Never throws. */
+  quote(ticker: string): Promise<BrapiQuoteResult>;
 }
 
 export type BrapiClientOptions = {
@@ -49,6 +65,19 @@ const listResponse = z.object({
       subType: z.string().nullish(),
     }),
   ),
+});
+
+const quoteResponse = z.object({
+  results: z
+    .array(
+      z.object({
+        symbol: z.string(),
+        currency: z.string(),
+        regularMarketPrice: z.number().positive(),
+        regularMarketTime: z.iso.datetime({ offset: true }),
+      }),
+    )
+    .min(1),
 });
 
 const errorBody = z.object({ code: z.string() });
@@ -95,7 +124,33 @@ export function createBrapiClient({
     };
   }
 
-  return { hasToken, searchTickers };
+  async function quote(ticker: string): Promise<BrapiQuoteResult> {
+    let reply: Awaited<ReturnType<typeof get>>;
+    try {
+      reply = await get(`/api/quote/${encodeURIComponent(ticker)}`, {});
+    } catch {
+      return { ok: false, error: "unavailable" };
+    }
+
+    const { response, body } = reply;
+    if (response.status === 404) return { ok: false, error: "notFound" };
+    if (!response.ok) return { ok: false, error: errorFor(response.status, body, hasToken) };
+
+    const parsed = quoteResponse.safeParse(body);
+    if (!parsed.success) return { ok: false, error: "unavailable" };
+    const [result] = parsed.data.results;
+    return {
+      ok: true,
+      quote: {
+        ticker: result!.symbol,
+        price: fromJsonNumber(result!.regularMarketPrice),
+        currency: result!.currency,
+        marketTime: new Date(result!.regularMarketTime),
+      },
+    };
+  }
+
+  return { hasToken, searchTickers, quote };
 }
 
 /** Whether brapi needs a token to serve this ticker. */
@@ -124,9 +179,10 @@ async function readJson(response: Response): Promise<unknown> {
 
 // The free plan allows one request at a time, account-wide (a second parallel
 // call gets HTTP 429). Every brapi call in this process goes through this chain.
-// The queue is per process only: once the worker also calls brapi (later
-// slices), the web app and the worker need a cross-process lock (e.g. a
-// Postgres advisory lock) to honour the account-wide limit of 1.
+// The queue is per process only. The worker's daily snapshot and the web app's
+// "Atualizar agora" can still overlap; a collision gets HTTP 429, which the
+// price refresh answers by falling back to Yahoo. A cross-process lock (e.g. a
+// Postgres advisory lock) would close that gap if it ever matters.
 let queue: Promise<unknown> = Promise.resolve();
 
 function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
