@@ -25,7 +25,7 @@ const t = messages.ledger;
 
 async function renderPage(props: Partial<PositionsPageProps> = {}): Promise<string> {
   const page = await PositionsPage({
-    positions: { consolidated: [], byAccount: [] },
+    positions: { consolidated: [], byAccount: [], closed: [] },
     accounts: [XP, RICO],
     assets: [{ id: PETR4.id, naturalKey: PETR4.naturalKey, name: "PETROBRAS PN" }],
     today: "2026-06-30",
@@ -47,10 +47,16 @@ const PETR4 = {
   currency: "BRL" as const,
 };
 
-function position(quantity: string, totalCost: string): AssetPosition {
+function position(quantity: string, totalCost: string, realizedPnl = "0"): AssetPosition {
   const q = new Decimal(quantity);
   const cost = new Decimal(totalCost);
-  return { asset: PETR4, quantity: q, totalCost: cost, averagePrice: cost.dividedBy(q) };
+  return {
+    asset: PETR4,
+    quantity: q,
+    totalCost: cost,
+    averagePrice: q.isZero() ? null : cost.dividedBy(q),
+    realizedPnl: new Decimal(realizedPnl),
+  };
 }
 
 const POSITIONS: Positions = {
@@ -59,6 +65,7 @@ const POSITIONS: Positions = {
     { account: RICO, positions: [position("50", "1804.9")] },
     { account: XP, positions: [position("100", "3005")] },
   ],
+  closed: [],
 };
 
 /** Intl separates the currency symbol with a no-break space. */
@@ -100,10 +107,64 @@ describe("PositionsPage", () => {
   it("shows crypto-sized quantities with all their decimal places", async () => {
     const tiny = position("0.00012345", "43.2075");
     const html = await renderPage({
-      positions: { consolidated: [tiny], byAccount: [{ account: XP, positions: [tiny] }] },
+      positions: {
+        consolidated: [tiny],
+        byAccount: [{ account: XP, positions: [tiny] }],
+        closed: [],
+      },
     });
 
     expect(html).toContain("0,00012345");
+  });
+
+  it("shows each position's realized P&L", async () => {
+    const afterSell = position("100", "3206.6", "393.7");
+    const html = await renderPage({
+      positions: {
+        consolidated: [afterSell],
+        byAccount: [{ account: XP, positions: [afterSell] }],
+        closed: [],
+      },
+    });
+
+    expect(html).toContain(t.list.realizedPnl);
+    expect(html).toContain(brl("393,70"));
+    // The average price is still 32.066 after the sell.
+    expect(html).toContain(brl("32,07"));
+  });
+
+  it("lists closed positions under Encerradas with quantity 0 and their realized P&L", async () => {
+    const html = await renderPage({
+      positions: { consolidated: [], byAccount: [], closed: [position("0", "0", "1187.1")] },
+    });
+
+    expect(html).toContain(t.closed.title);
+    expect(html).toContain("PETR4@B3");
+    expect(html).toContain(">0<");
+    expect(html).toContain(brl("1.187,10"));
+    // Something was traded, so the page is not empty.
+    expect(html).not.toContain(t.empty.title);
+  });
+
+  it("leaves out Encerradas when nothing is closed", async () => {
+    const html = await renderPage({ positions: POSITIONS });
+
+    expect(html).not.toContain(t.closed.title);
+  });
+
+  it("offers a sell form next to the buy form, each named by its heading", async () => {
+    const html = await renderPage();
+
+    expect(html).toContain(t.sell.title);
+    expect(html).toContain(t.sell.date);
+    expect(html).toContain(t.sell.submit);
+    expect(html).toContain('id="sell-quantity"');
+    expect(html).toContain('id="buy-quantity"');
+    expect(html).toContain('aria-labelledby="record-sell-title"');
+  });
+
+  it('words an oversell as "quantidade maior que a posição"', () => {
+    expect(t.errors.exceedsPosition.toLowerCase()).toContain("quantidade maior que a posição");
   });
 
   it("offers the user's accounts and catalog assets in the buy form, dated today at most", async () => {

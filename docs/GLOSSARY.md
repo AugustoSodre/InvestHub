@@ -56,7 +56,9 @@ Domain terms as used in this codebase. Brazilian market terms keep their Portugu
 
 **Pending event**: a ledger event suggested by the worker (e.g. a detected dividend or split) that is not part of the ledger until the user confirms it.
 
-**Position**: the derived holding of one asset in one account (or consolidated): quantity, average price, realized and unrealized P&L, income received. Never stored as the source of truth.
+**Position**: the derived holding of one asset in one account (or consolidated): quantity, average price, realized and unrealized P&L, income received. Never stored as the source of truth. A position sold down to quantity 0 is **closed** (encerrada): it keeps its realized P&L, and a later buy starts a fresh average price.
+
+**Realized P&L** (resultado realizado): what sells have locked in, in the asset's original currency. Per sale: quantity × sale price − sale fees − quantity × average price. Accumulated per position across all its sells. Tax on it (DARF, exemptions) is v2.
 
 **Snapshot**: a stored end-of-day price (and derived portfolio value) for a date. Taken daily from day one; the basis for history charts and TWR.
 

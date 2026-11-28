@@ -58,17 +58,29 @@ test.afterAll(async () => {
   await query("DELETE FROM accounts WHERE name = $1", [ACCOUNT]);
 });
 
-async function recordBuy(
-  page: Page,
-  fields: { date: string; quantity: string; unitPrice: string; fees: string },
-) {
-  await page.getByLabel("Conta").selectOption({ label: ACCOUNT });
-  await page.getByLabel("Ativo").selectOption({ label: `${KEY} · ${TICKER}` });
-  await page.getByLabel("Data da compra").fill(fields.date);
-  await page.getByLabel("Quantidade").fill(fields.quantity);
-  await page.getByLabel("Preço unitário").fill(fields.unitPrice);
-  await page.getByLabel("Taxas").fill(fields.fees);
-  await page.getByRole("button", { name: "Registrar compra" }).click();
+type TradeFields = { date: string; quantity: string; unitPrice: string; fees: string };
+
+// The buy and sell forms share labels, so each is reached through its heading.
+const buyForm = (page: Page) => page.getByRole("form", { name: "Registrar compra" });
+const sellForm = (page: Page) => page.getByRole("form", { name: "Registrar venda" });
+
+async function fillTrade(form: ReturnType<typeof buyForm>, dateLabel: string, f: TradeFields) {
+  await form.getByLabel("Conta").selectOption({ label: ACCOUNT });
+  await form.getByLabel("Ativo").selectOption({ label: `${KEY} · ${TICKER}` });
+  await form.getByLabel(dateLabel).fill(f.date);
+  await form.getByLabel("Quantidade").fill(f.quantity);
+  await form.getByLabel("Preço unitário").fill(f.unitPrice);
+  await form.getByLabel("Taxas").fill(f.fees);
+}
+
+async function recordBuy(page: Page, fields: TradeFields) {
+  await fillTrade(buyForm(page), "Data da compra", fields);
+  await buyForm(page).getByRole("button", { name: "Registrar compra" }).click();
+}
+
+async function recordSell(page: Page, fields: TradeFields) {
+  await fillTrade(sellForm(page), "Data da venda", fields);
+  await sellForm(page).getByRole("button", { name: "Registrar venda" }).click();
 }
 
 const consolidatedRow = (page: Page) =>
@@ -80,7 +92,7 @@ test("records a buy and shows the position with its average price", async ({ pag
 
   await recordBuy(page, { date: "2026-01-10", quantity: "100", unitPrice: "30,00", fees: "5,00" });
 
-  await expect(page.getByRole("status")).toHaveText("Compra registrada.");
+  await expect(buyForm(page).getByRole("status")).toHaveText("Compra registrada.");
   await expect(consolidatedRow(page)).toContainText("100");
   await expect(consolidatedRow(page)).toContainText("R$ 30,05");
   await expect(consolidatedRow(page)).toContainText("R$ 3.005,00");
@@ -107,6 +119,41 @@ test("shows validation errors and saves nothing", async ({ page }) => {
 
   await expect(page.getByText("A data não pode estar no futuro.")).toBeVisible();
   await expect(page.getByText("Informe um valor maior que zero.")).toHaveCount(2);
-  await expect(page.getByLabel("Quantidade")).toHaveAttribute("aria-invalid", "true");
+  await expect(buyForm(page).getByLabel("Quantidade")).toHaveAttribute("aria-invalid", "true");
   expect(await eventCount()).toBe(before);
+});
+
+test("rejects selling more than the account holds and saves nothing", async ({ page }) => {
+  const before = await eventCount();
+  await page.goto("/posicoes");
+
+  await recordSell(page, { date: "2026-03-02", quantity: "151", unitPrice: "40,00", fees: "" });
+
+  await expect(sellForm(page).getByText("Quantidade maior que a posição")).toBeVisible();
+  expect(await eventCount()).toBe(before);
+});
+
+test("records a sell with its realized P&L and keeps the average price", async ({ page }) => {
+  await page.goto("/posicoes");
+
+  await recordSell(page, { date: "2026-03-02", quantity: "50", unitPrice: "40,00", fees: "3,00" });
+
+  await expect(sellForm(page).getByRole("status")).toHaveText(
+    "Venda registrada. Resultado realizado: R$ 393,70.",
+  );
+  await expect(consolidatedRow(page)).toContainText("100");
+  await expect(consolidatedRow(page)).toContainText("R$ 32,07");
+  await expect(consolidatedRow(page)).toContainText("R$ 393,70");
+});
+
+test("moves a fully sold asset to Encerradas", async ({ page }) => {
+  await page.goto("/posicoes");
+
+  await recordSell(page, { date: "2026-03-03", quantity: "100", unitPrice: "30,00", fees: "0" });
+
+  // 393.70 + 100 × 30.00 − 100 × 32.066 = 187.10
+  await expect(
+    page.getByRole("region", { name: "Encerradas" }).getByRole("row", { name: new RegExp(KEY) }),
+  ).toContainText("R$ 187,10");
+  await expect(consolidatedRow(page)).toHaveCount(0);
 });

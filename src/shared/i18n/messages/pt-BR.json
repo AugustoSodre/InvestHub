@@ -133,7 +133,7 @@
   },
   "ledger": {
     "title": "Posições",
-    "description": "Quantidade, preço médio e custo total de cada ativo, calculados a partir das compras registradas.",
+    "description": "Quantidade, preço médio, custo total e resultado realizado de cada ativo, calculados a partir das compras e vendas registradas.",
     "empty": {
       "title": "Nenhuma posição ainda",
       "description": "Registre sua primeira compra abaixo para ver a posição e o preço médio."
@@ -145,11 +145,16 @@
     "byAccount": {
       "title": "Por conta"
     },
+    "closed": {
+      "title": "Encerradas",
+      "description": "Ativos vendidos por completo em todas as contas, com o resultado realizado total."
+    },
     "list": {
       "asset": "Ativo",
       "quantity": "Quantidade",
       "averagePrice": "Preço médio",
-      "totalCost": "Custo total"
+      "totalCost": "Custo total",
+      "realizedPnl": "Resultado realizado"
     },
     "buy": {
       "title": "Registrar compra",
@@ -168,10 +173,29 @@
       "submit": "Registrar compra",
       "submitting": "Registrando…",
       "success": "Compra registrada.",
-      "needsAccount": "Cadastre uma conta antes de registrar compras.",
+      "needsAccount": "Cadastre uma conta antes de registrar compras e vendas.",
       "goToAccounts": "Ir para Contas",
-      "needsAsset": "Adicione um ativo ao catálogo antes de registrar compras.",
+      "needsAsset": "Adicione um ativo ao catálogo antes de registrar compras e vendas.",
       "goToCatalog": "Ir para Ativos"
+    },
+    "sell": {
+      "title": "Registrar venda",
+      "description": "A venda não altera o preço médio das unidades restantes. As taxas reduzem o resultado realizado.",
+      "accountId": "Conta",
+      "accountPlaceholder": "Selecione a conta",
+      "assetId": "Ativo",
+      "assetPlaceholder": "Selecione o ativo",
+      "date": "Data da venda",
+      "quantity": "Quantidade",
+      "quantityPlaceholder": "Ex.: 50",
+      "unitPrice": "Preço unitário",
+      "unitPricePlaceholder": "Ex.: 40,00",
+      "fees": "Taxas",
+      "feesPlaceholder": "Ex.: 3,00 (opcional)",
+      "submit": "Registrar venda",
+      "submitting": "Registrando…",
+      "success": "Venda registrada.",
+      "successWithPnl": "Venda registrada. Resultado realizado: {pnl}."
     },
     "errors": {
       "required": "Campo obrigatório.",
@@ -183,7 +207,10 @@
       "negative": "O valor não pode ser negativo.",
       "future": "A data não pode estar no futuro.",
       "tooPrecise": "Use no máximo {max} casas decimais.",
-      "tooLarge": "Valor grande demais."
+      "tooLarge": "Valor grande demais.",
+      "noPosition": "Não havia posição deste ativo nesta conta nessa data.",
+      "exceedsPosition": "Quantidade maior que a posição nesta conta nessa data.",
+      "breaksLaterSell": "Quantidade maior que a posição: uma venda posterior ficaria sem unidades."
     }
   }
 }

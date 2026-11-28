@@ -1,5 +1,6 @@
-// Validation for recording a buy. No database imports, so the client form can
-// use the same field names and types without bundling drizzle.
+// Validation for recording a trade (a buy or a sell: same fields). No database
+// imports, so the client form can use the same field names and types without
+// bundling drizzle.
 import { z } from "zod";
 import { toDecimal, type Decimal } from "@/shared/decimal";
 
@@ -9,28 +10,33 @@ const MAX_INTEGER_DIGITS = 18;
 
 /**
  * Error codes, not messages: the UI turns each into PT-BR text through i18n.
- * "notFound" comes from the ledger, not the schema: the account (of this user)
- * or the asset does not exist.
+ * The last four come from the ledger, not the schema:
+ * - "notFound": the account (of this user) or the asset does not exist.
+ * - "noPosition": a sell dated when nothing was held in that account (no short selling).
+ * - "exceedsPosition": a sell for more than was held in that account at that date.
+ * - "breaksLaterSell": a sell that fits its date but leaves a later sell short.
  */
-export type BuyFieldErrorCode =
+export type TradeFieldErrorCode =
   | "required"
   | "invalid"
-  | "notFound"
   | "notPositive"
   | "negative"
   | "future"
   | "tooPrecise"
-  | "tooLarge";
-const ERROR_CODES: readonly string[] = [
+  | "tooLarge"
+  | "notFound"
+  | "noPosition"
+  | "exceedsPosition"
+  | "breaksLaterSell";
+const SCHEMA_ERROR_CODES: readonly string[] = [
   "required",
   "invalid",
-  "notFound",
   "notPositive",
   "negative",
   "future",
   "tooPrecise",
   "tooLarge",
-] satisfies readonly BuyFieldErrorCode[];
+] satisfies readonly TradeFieldErrorCode[];
 
 /** Digits with one optional decimal point or comma, and an optional sign. No grouping, no exponent. */
 const DECIMAL_INPUT = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/;
@@ -54,7 +60,7 @@ const blankAs = (fallback: string) => (value: unknown) =>
  */
 const decimal = (sign: "positive" | "nonNegative") =>
   text().transform((raw, ctx): Decimal => {
-    const fail = (message: BuyFieldErrorCode) => {
+    const fail = (message: TradeFieldErrorCode) => {
       ctx.addIssue({ code: "custom", message });
       return z.NEVER;
     };
@@ -81,7 +87,7 @@ const isoDate = text()
 
 const id = text().pipe(z.guid({ error: "invalid" }));
 
-const buyInput = (today: string) =>
+const tradeInput = (today: string) =>
   z.object({
     accountId: id,
     assetId: id,
@@ -92,30 +98,30 @@ const buyInput = (today: string) =>
     fees: z.preprocess(blankAs("0"), decimal("nonNegative")),
   });
 
-export type BuyInput = z.output<ReturnType<typeof buyInput>>;
-export type BuyField = keyof BuyInput;
+export type TradeInput = z.output<ReturnType<typeof tradeInput>>;
+export type TradeField = keyof TradeInput;
 
 /** Every form field, in form order. */
-export const BUY_FIELDS: readonly BuyField[] = buyInput("").keyof().options;
-export type BuyFieldErrors = Partial<Record<BuyField, BuyFieldErrorCode>>;
+export const TRADE_FIELDS: readonly TradeField[] = tradeInput("").keyof().options;
+export type TradeFieldErrors = Partial<Record<TradeField, TradeFieldErrorCode>>;
 
-export type ParsedBuyInput =
-  { ok: true; data: BuyInput } | { ok: false; fieldErrors: BuyFieldErrors };
+export type ParsedTradeInput =
+  { ok: true; data: TradeInput } | { ok: false; fieldErrors: TradeFieldErrors };
 
 /**
- * Parses an untrusted buy (e.g. form fields) and reports one error per field.
+ * Parses an untrusted trade (e.g. form fields) and reports one error per field.
  * `today` (YYYY-MM-DD, in the user's time zone) is the latest allowed date.
  */
-export function parseBuyInput(input: unknown, { today }: { today: string }): ParsedBuyInput {
-  const parsed = buyInput(today).safeParse(asObject(input));
+export function parseTradeInput(input: unknown, { today }: { today: string }): ParsedTradeInput {
+  const parsed = tradeInput(today).safeParse(asObject(input));
   if (parsed.success) return { ok: true, data: parsed.data };
 
-  const fieldErrors: BuyFieldErrors = {};
+  const fieldErrors: TradeFieldErrors = {};
   for (const issue of parsed.error.issues) {
-    const field = String(issue.path[0]) as BuyField;
+    const field = String(issue.path[0]) as TradeField;
     // A message that is not a code would be English text in the PT-BR UI.
-    fieldErrors[field] ??= ERROR_CODES.includes(issue.message)
-      ? (issue.message as BuyFieldErrorCode)
+    fieldErrors[field] ??= SCHEMA_ERROR_CODES.includes(issue.message)
+      ? (issue.message as TradeFieldErrorCode)
       : "invalid";
   }
   return { ok: false, fieldErrors };

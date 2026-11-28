@@ -5,27 +5,53 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/shared/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/ui/table";
 import type { AssetPosition, Positions } from "./ledger";
-import { RecordBuyForm, type BuyAccountOption, type BuyAssetOption } from "./record-buy-form";
+import {
+  TradeForm,
+  type TradeAccountOption,
+  type TradeAssetOption,
+  type TradeKind,
+} from "./trade-form";
 
 export type PositionsPageProps = {
   positions: Positions;
-  /** The user's accounts and the catalog's assets, for the buy form. */
-  accounts: BuyAccountOption[];
-  assets: BuyAssetOption[];
+  /** The user's accounts and the catalog's assets, for the buy and sell forms. */
+  accounts: TradeAccountOption[];
+  assets: TradeAssetOption[];
   /** YYYY-MM-DD in Brasília. */
   today: string;
 };
 
-/** The positions page: consolidated and per-account positions, and the buy form. */
+/** The positions page: consolidated, per-account and closed positions, and the buy and sell forms. */
 export async function PositionsPage({ positions, accounts, assets, today }: PositionsPageProps) {
   const t = await getTranslations("ledger");
-  const empty = positions.consolidated.length === 0;
+  const empty = positions.consolidated.length === 0 && positions.closed.length === 0;
   const labels: ColumnLabels = {
     asset: t("list.asset"),
     quantity: t("list.quantity"),
     averagePrice: t("list.averagePrice"),
     totalCost: t("list.totalCost"),
+    realizedPnl: t("list.realizedPnl"),
   };
+
+  const tradeCard = (kind: TradeKind) => (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2 id={`record-${kind}-title`}>{t(`${kind}.title`)}</h2>
+        </CardTitle>
+        <CardDescription>{t(`${kind}.description`)}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <TradeForm
+          kind={kind}
+          accounts={accounts}
+          assets={assets}
+          today={today}
+          labelledBy={`record-${kind}-title`}
+        />
+      </CardContent>
+    </Card>
+  );
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-4 py-12 sm:px-6">
@@ -41,7 +67,9 @@ export async function PositionsPage({ positions, accounts, assets, today }: Posi
             <EmptyDescription>{t("empty.description")}</EmptyDescription>
           </EmptyHeader>
         </Empty>
-      ) : (
+      ) : null}
+
+      {positions.consolidated.length > 0 ? (
         <>
           <section aria-labelledby="positions-consolidated-title" className="flex flex-col gap-2">
             <h2 id="positions-consolidated-title" className="text-xl font-semibold">
@@ -69,34 +97,34 @@ export async function PositionsPage({ positions, accounts, assets, today }: Posi
             ))}
           </section>
         </>
-      )}
+      ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>{t("buy.title")}</h2>
-          </CardTitle>
-          <CardDescription>{t("buy.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {accounts.length === 0 ? (
-            <Prerequisite
-              text={t("buy.needsAccount")}
-              href="/contas"
-              link={t("buy.goToAccounts")}
-            />
-          ) : null}
-          {assets.length === 0 ? (
-            <Prerequisite text={t("buy.needsAsset")} href="/ativos" link={t("buy.goToCatalog")} />
-          ) : null}
-          <RecordBuyForm accounts={accounts} assets={assets} today={today} />
-        </CardContent>
-      </Card>
+      {positions.closed.length > 0 ? (
+        <section aria-labelledby="positions-closed-title" className="flex flex-col gap-2">
+          <h2 id="positions-closed-title" className="text-xl font-semibold">
+            {t("closed.title")}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t("closed.description")}</p>
+          <PositionsTable positions={positions.closed} labels={labels} />
+        </section>
+      ) : null}
+
+      {accounts.length === 0 ? (
+        <Prerequisite text={t("buy.needsAccount")} href="/contas" link={t("buy.goToAccounts")} />
+      ) : null}
+      {assets.length === 0 ? (
+        <Prerequisite text={t("buy.needsAsset")} href="/ativos" link={t("buy.goToCatalog")} />
+      ) : null}
+      {tradeCard("buy")}
+      {tradeCard("sell")}
     </main>
   );
 }
 
-type ColumnLabels = Record<"asset" | "quantity" | "averagePrice" | "totalCost", string>;
+type ColumnLabels = Record<
+  "asset" | "quantity" | "averagePrice" | "totalCost" | "realizedPnl",
+  string
+>;
 
 function PositionsTable({
   positions,
@@ -113,10 +141,11 @@ function PositionsTable({
           <TableHead className="text-right">{labels.quantity}</TableHead>
           <TableHead className="text-right">{labels.averagePrice}</TableHead>
           <TableHead className="text-right">{labels.totalCost}</TableHead>
+          <TableHead className="text-right">{labels.realizedPnl}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {positions.map(({ asset, quantity, averagePrice, totalCost }) => (
+        {positions.map(({ asset, quantity, averagePrice, totalCost, realizedPnl }) => (
           <TableRow key={asset.id}>
             <TableCell>
               <span className="font-medium">{asset.naturalKey}</span>
@@ -128,6 +157,9 @@ function PositionsTable({
             </TableCell>
             <TableCell className="text-right tabular-nums">
               {formatMoney(totalCost, asset.currency)}
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {formatMoney(realizedPnl, asset.currency)}
             </TableCell>
           </TableRow>
         ))}
