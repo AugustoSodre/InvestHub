@@ -2,11 +2,13 @@
 // modules own the logic that reads and writes their tables.
 import { sql } from "drizzle-orm";
 import {
+  check,
   date,
   index,
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -118,5 +120,51 @@ export const ledgerEvents = pgTable(
   },
   (t) => [
     index("ledger_events_user_id_account_id_asset_id_idx").on(t.userId, t.accountId, t.assetId),
+  ],
+);
+
+/**
+ * News about held assets, collected by the worker (glossary: News item). Only
+ * the headline, a short snippet and the link are kept, never the article.
+ * Shared by every user: a story is the same whoever holds the asset.
+ */
+export const newsItems = pgTable(
+  "news_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Canonical link to the original article (tracking parameters removed). */
+    url: text("url").notNull(),
+    title: text("title").notNull(),
+    /** The title folded for near-identical matching; one story per key. */
+    titleKey: text("title_key").notNull(),
+    /** Plain text, at most 300 characters. Empty when the source gives none. */
+    snippet: text("snippet").notNull().default(""),
+    /** The outlet that published the story, e.g. "InfoMoney". */
+    source: text("source").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("news_items_url_key").on(t.url),
+    uniqueIndex("news_items_title_key_key").on(t.titleKey),
+    index("news_items_published_at_idx").on(t.publishedAt),
+    check("news_items_snippet_length", sql`char_length(${t.snippet}) <= 300`),
+  ],
+);
+
+/** Which assets a news item is about. One item can be tagged to several assets. */
+export const newsItemAssets = pgTable(
+  "news_item_assets",
+  {
+    newsItemId: uuid("news_item_id")
+      .notNull()
+      .references(() => newsItems.id, { onDelete: "cascade" }),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => assets.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.newsItemId, t.assetId] }),
+    index("news_item_assets_asset_id_idx").on(t.assetId),
   ],
 );
