@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { Database } from "@/shared/db/client";
-import type { Currency } from "@/shared/db/enums";
+import type { AssetType, Currency, PriceSource } from "@/shared/db/enums";
 import { accounts, assets, ledgerEvents } from "@/shared/db/schema";
 import { toDbNumeric, toDecimal } from "@/shared/decimal";
 import { parseBuyInput, type BuyFieldErrors } from "./buy-input";
@@ -159,6 +159,80 @@ export async function listPositions(db: Database, userId: string): Promise<Posit
       .map((group) => ({ ...group, positions: group.positions.sort(byNaturalKey) }))
       .sort((a, b) => compareText(a.account.name, b.account.name)),
   };
+}
+
+/** An asset someone holds, as the price refresh needs it. */
+export type HeldAsset = {
+  id: string;
+  naturalKey: string;
+  type: AssetType;
+  currency: Currency;
+  priceSource: PriceSource;
+  /** Earliest confirmed buy of the asset by anyone: where price history must start. */
+  firstBuyDate: string;
+};
+
+/**
+ * Every asset with a non-zero position in any account of any user, sorted by
+ * natural key. Positions come from computePosition, so pending events don't count.
+ */
+export async function listHeldAssets(db: Database): Promise<HeldAsset[]> {
+  const rows = await db
+    .select({
+      accountId: ledgerEvents.accountId,
+      assetId: assets.id,
+      naturalKey: assets.naturalKey,
+      assetType: assets.type,
+      currency: assets.currency,
+      priceSource: assets.priceSource,
+      date: ledgerEvents.date,
+      type: ledgerEvents.type,
+      status: ledgerEvents.status,
+      quantity: ledgerEvents.quantity,
+      unitPrice: ledgerEvents.unitPrice,
+      fees: ledgerEvents.fees,
+    })
+    .from(ledgerEvents)
+    .innerJoin(assets, eq(ledgerEvents.assetId, assets.id))
+    .where(eq(ledgerEvents.status, "CONFIRMED"))
+    .orderBy(asc(ledgerEvents.date), asc(ledgerEvents.createdAt), asc(ledgerEvents.id));
+
+  type Row = (typeof rows)[number];
+  const byAccountAsset = new Map<string, PositionEvent[]>();
+  const firstRow = new Map<string, Row>();
+  for (const row of rows) {
+    const key = `${row.accountId}/${row.assetId}`;
+    const events = byAccountAsset.get(key) ?? [];
+    events.push({
+      type: row.type,
+      status: row.status,
+      quantity: toDecimal(row.quantity),
+      unitPrice: toDecimal(row.unitPrice),
+      fees: toDecimal(row.fees),
+    });
+    byAccountAsset.set(key, events);
+    // Rows come in date order, so the first one seen is the earliest.
+    if (!firstRow.has(row.assetId)) firstRow.set(row.assetId, row);
+  }
+
+  const heldIds = new Set<string>();
+  for (const [key, events] of byAccountAsset) {
+    if (!computePosition(events).quantity.isZero()) heldIds.add(key.split("/")[1]!);
+  }
+
+  return [...heldIds]
+    .map((id) => {
+      const row = firstRow.get(id)!;
+      return {
+        id,
+        naturalKey: row.naturalKey,
+        type: row.assetType,
+        currency: row.currency,
+        priceSource: row.priceSource,
+        firstBuyDate: row.date,
+      };
+    })
+    .sort((a, b) => compareText(a.naturalKey, b.naturalKey));
 }
 
 function byNaturalKey(a: AssetPosition, b: AssetPosition): number {

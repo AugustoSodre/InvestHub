@@ -120,3 +120,48 @@ export const ledgerEvents = pgTable(
     index("ledger_events_user_id_account_id_asset_id_idx").on(t.userId, t.accountId, t.assetId),
   ],
 );
+
+/**
+ * End-of-day prices (glossary: Snapshot), one row per asset per day. brapi's
+ * free tier keeps only 3 months of history, so the app keeps its own from day
+ * one; older days are backfilled from Yahoo. `close` is in `currency`.
+ */
+export const priceSnapshots = pgTable(
+  "price_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    /** The trading day the price belongs to, in São Paulo. */
+    date: date("date", { mode: "string" }).notNull(),
+    close: numeric("close").notNull(),
+    currency: currency("currency").notNull(),
+    /** The provider that answered (brapi, or yahoo as the fallback and for backfill). */
+    source: priceSource("source").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("price_snapshots_asset_id_date_key").on(t.assetId, t.date)],
+);
+
+/**
+ * Per-asset bookkeeping for the price refresh: how far back history was
+ * backfilled, and the last time every provider failed for the asset.
+ */
+export const assetPriceStatus = pgTable("asset_price_status", {
+  assetId: uuid("asset_id")
+    .primaryKey()
+    .references(() => assets.id),
+  /** History was backfilled from this date on; null until the first backfill. */
+  backfilledFrom: date("backfilled_from", { mode: "string" }),
+  /** When the latest refresh found no provider able to price the asset. */
+  lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+  /** Provider error codes from that failure, e.g. "brapi:rateLimited yahoo:unavailable". */
+  lastFailure: text("last_failure"),
+});
+
+/** Last time a throttled action ran, by key (e.g. the manual price refresh). */
+export const throttles = pgTable("throttles", {
+  key: text("key").primaryKey(),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }).notNull(),
+});

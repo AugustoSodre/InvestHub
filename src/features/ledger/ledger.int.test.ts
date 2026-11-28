@@ -6,7 +6,7 @@ import { SEEDED_USER_ID } from "@/shared/current-user";
 import { toDecimal } from "@/shared/decimal";
 import { accounts, assets, ledgerEvents, users } from "@/shared/db/schema";
 import { testDb } from "../../../test/db";
-import { listPositions, recordBuy, type AssetPosition } from "./ledger";
+import { listHeldAssets, listPositions, recordBuy, type AssetPosition } from "./ledger";
 
 const db = testDb();
 const userId = SEEDED_USER_ID;
@@ -511,5 +511,58 @@ describe("listPositions", () => {
 
     expect(await listPositions(db, userId)).toEqual({ consolidated: [], byAccount: [] });
     expect((await listPositions(db, OTHER_USER_ID)).consolidated).toHaveLength(1);
+  });
+});
+
+describe("listHeldAssets", () => {
+  it("lists each held asset once, across users, with the date of its first confirmed buy", async () => {
+    await db.insert(users).values({ id: OTHER_USER_ID });
+    const xp = await account("XP");
+    const theirs = await account("Theirs", OTHER_USER_ID);
+    const petr4 = await asset("PETR4");
+    const vale3 = await asset("VALE3");
+    await asset("ITUB4"); // In the catalog, never bought.
+    await recordBuy(db, userId, buyInput(xp, petr4, { date: "2026-03-01" }), options);
+    await recordBuy(db, OTHER_USER_ID, buyInput(theirs, petr4, { date: "2025-02-10" }), options);
+    await recordBuy(db, userId, buyInput(xp, vale3, { date: "2026-01-05" }), options);
+    // A pending suggestion is not a buy yet.
+    await db.insert(ledgerEvents).values({
+      userId,
+      accountId: xp.id,
+      assetId: vale3.id,
+      type: "BUY",
+      status: "PENDING",
+      date: "2020-01-01",
+      quantity: "1",
+      unitPrice: "1",
+      currency: "BRL",
+    });
+
+    const held = await listHeldAssets(db);
+
+    expect(held).toEqual([
+      {
+        id: petr4.id,
+        naturalKey: "PETR4@B3",
+        type: "BR_STOCK",
+        currency: "BRL",
+        priceSource: "brapi",
+        firstBuyDate: "2025-02-10",
+      },
+      {
+        id: vale3.id,
+        naturalKey: "VALE3@B3",
+        type: "BR_STOCK",
+        currency: "BRL",
+        priceSource: "brapi",
+        firstBuyDate: "2026-01-05",
+      },
+    ]);
+  });
+
+  it("is empty when nothing was bought", async () => {
+    await asset("PETR4");
+
+    expect(await listHeldAssets(db)).toEqual([]);
   });
 });
